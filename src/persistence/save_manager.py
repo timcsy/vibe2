@@ -106,6 +106,6 @@ class SaveManager:
         except Exception:
             return False
 
-    def auto_save(self, world: "World", player: "Player") -> None:
-        """Write an auto-save slot."""
-        self.save(world, player, f"{getattr(world, '_save_name', 'world')}_autosave")
+    def auto_save(self, world: "World", player: "Player", save_name: str = "world") -> None:
+        """Write an auto-save slot named ``{save_name}_autosave``."""
+        self.save(world, player, f"{save_name}_autosave")

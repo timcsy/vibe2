@@ -92,3 +92,15 @@ class TestSaveManager:
         sm.save(world, player, "ver_test")
         ws = sm.load("ver_test")
         assert ws.version == SAVE_FORMAT_VERSION
+
+    def test_auto_save_uses_provided_save_name(self, tmp_saves, world, player):
+        sm = SaveManager(saves_dir=tmp_saves)
+        sm.auto_save(world, player, "mygame")
+        saves = sm.list_saves()
+        assert "mygame_autosave" in saves
+
+    def test_auto_save_default_save_name(self, tmp_saves, world, player):
+        sm = SaveManager(saves_dir=tmp_saves)
+        sm.auto_save(world, player)
+        saves = sm.list_saves()
+        assert "world_autosave" in saves

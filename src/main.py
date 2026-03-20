@@ -8,7 +8,9 @@ Requires the Ursina game engine (pip install ursina>=6.0.0).
 from __future__ import annotations
 
 import json
+import math
 import os
+import random
 import sys
 
 # ---------------------------------------------------------------------------
@@ -66,6 +68,26 @@ BLOCK_COLORS: dict[BlockType, tuple] = {
     BlockType.CHEST:          (0.8, 0.6, 0.2),
 }
 
+# Combat damage values per weapon
+_WEAPON_DAMAGE: dict[ItemType, float] = {
+    ItemType.WOOD_SWORD:  6.0,
+    ItemType.STONE_SWORD: 8.0,
+    ItemType.IRON_SWORD:  10.0,
+}
+_BASE_ATTACK_DAMAGE: float = 5.0
+
+# Enemy spawning parameters
+_MAX_ENEMIES: int = 5
+_SPAWN_DIST_MIN: float = 15.0
+_SPAWN_DIST_MAX: float = 25.0
+_ENEMY_SPAWN_INTERVAL: float = 5.0  # seconds between spawn attempts
+
+# Enemy visual colours (RGB 0-1)
+_ENEMY_COLORS: dict[EnemyType, tuple] = {
+    EnemyType.ZOMBIE:   (0.2, 0.6, 0.2),
+    EnemyType.SKELETON: (0.85, 0.85, 0.85),
+}
+
 
 # ---------------------------------------------------------------------------
 # Game state (module-level so Ursina update() can access it)
@@ -77,6 +99,8 @@ _hud: HUD | None = None
 _crafting_ui: CraftingUI | None = None
 _item_drops: list[ItemDrop] = []
 _enemies: list[Enemy] = []
+_enemy_entities: dict[int, object] = {}  # id(enemy) -> Ursina Entity
+_enemy_spawn_timer: float = 0.0
 _block_entities: dict[tuple, object] = {}
 _save_manager: SaveManager | None = None
 _auto_save_timer: float = 0.0
@@ -105,6 +129,31 @@ def _remove_block_entity(x: int, y: int, z: int) -> None:
         entity.disable()
 
 
+def _spawn_enemy_entity(enemy: Enemy) -> None:
+    """Create a visible Ursina cube entity for an enemy."""
+    if not URSINA_AVAILABLE:
+        return
+    col = _ENEMY_COLORS.get(enemy.enemy_type, (1.0, 0.0, 0.0))
+    entity = Entity(  # type: ignore[name-defined]
+        model="cube",
+        color=color.rgb(*[int(c * 255) for c in col]),  # type: ignore[name-defined]
+        position=Vec3(*enemy.position),  # type: ignore[name-defined]
+        collider="box",
+        scale=(0.8, 1.8, 0.8),
+    )
+    _enemy_entities[id(enemy)] = entity
+
+
+def _get_player_attack_damage() -> float:
+    """Return attack damage based on the player's selected hotbar item."""
+    if _player_logic is None:
+        return _BASE_ATTACK_DAMAGE
+    selected = _player_logic.inventory.get_selected_item()
+    if selected is not None:
+        return _WEAPON_DAMAGE.get(selected.item_type, _BASE_ATTACK_DAMAGE)
+    return _BASE_ATTACK_DAMAGE
+
+
 def _load_visible_chunks() -> None:
     if _world is None or _ursina_player is None:
         return
@@ -129,7 +178,7 @@ def input(key: str) -> None:  # noqa: A001  (Ursina callback name)
         return
 
     if key == "left mouse button":
-        # Break targeted block
+        # Raycast for both enemy hits and block breaks
         hit = raycast(
             camera.world_position,  # type: ignore[name-defined]
             camera.forward,  # type: ignore[name-defined]
@@ -137,6 +186,18 @@ def input(key: str) -> None:  # noqa: A001  (Ursina callback name)
             ignore=[_ursina_player],
         )
         if hit.hit:
+            # Check if the hit entity belongs to an enemy — attack it
+            for enemy in _enemies:
+                if not enemy.is_alive():
+                    continue
+                if hit.entity is _enemy_entities.get(id(enemy)):
+                    dmg = _get_player_attack_damage()
+                    loot = enemy.take_damage(dmg)
+                    if loot is not None:
+                        for item_type, qty in loot:
+                            _player_logic.inventory.add_item(item_type, qty)
+                    return  # consumed by combat; do not break block
+            # Not an enemy — break block
             pos = hit.entity.position
             x, y, z = int(pos.x), int(pos.y), int(pos.z)
             drop = _world.break_block(x, y, z)
@@ -190,7 +251,7 @@ def input(key: str) -> None:  # noqa: A001  (Ursina callback name)
 
 
 def update() -> None:  # noqa: A001  (Ursina callback name)
-    global _auto_save_timer
+    global _auto_save_timer, _enemy_spawn_timer
     if _world is None or _player_logic is None or _ursina_player is None:
         return
 
@@ -210,16 +271,46 @@ def update() -> None:  # noqa: A001  (Ursina callback name)
     # Load chunks around player
     _load_visible_chunks()
 
-    # Enemy updates
+    # Enemy spawning — attempt once per _ENEMY_SPAWN_INTERVAL seconds at night
+    _enemy_spawn_timer += dt
+    if _enemy_spawn_timer >= _ENEMY_SPAWN_INTERVAL:
+        _enemy_spawn_timer = 0.0
+        if _world.is_night:
+            alive_count = sum(1 for e in _enemies if e.is_alive())
+            if alive_count < _MAX_ENEMIES:
+                angle = random.uniform(0.0, 2.0 * math.pi)
+                dist = random.uniform(_SPAWN_DIST_MIN, _SPAWN_DIST_MAX)
+                sx = _player_logic.position[0] + dist * math.cos(angle)
+                sz = _player_logic.position[2] + dist * math.sin(angle)
+                sy = _player_logic.position[1]
+                enemy_type = random.choice([EnemyType.ZOMBIE, EnemyType.SKELETON])
+                new_enemy = Enemy((sx, sy, sz), enemy_type)
+                _enemies.append(new_enemy)
+                _spawn_enemy_entity(new_enemy)
+
+    # Enemy updates — advance AI, sync entity positions, remove dead enemies
+    dead_enemies: list[Enemy] = []
     for enemy in list(_enemies):
         if not enemy.is_alive():
+            dead_enemies.append(enemy)
             continue
         enemy.update(_player_logic.position, dt, _world.is_night)
+        # Sync Ursina entity position
+        entity = _enemy_entities.get(id(enemy))
+        if entity is not None and URSINA_AVAILABLE:
+            entity.position = Vec3(*enemy.position)  # type: ignore[attr-defined]
         if enemy.state == EnemyState.ATTACK:
             dmg = enemy.get_attack_damage() * dt
             _player_logic.take_damage(dmg)
             if _hud is not None:
                 _hud.trigger_damage_flash()
+
+    # Clean up dead enemy entities and remove from list
+    for enemy in dead_enemies:
+        entity = _enemy_entities.pop(id(enemy), None)
+        if entity is not None and URSINA_AVAILABLE:
+            entity.disable()  # type: ignore[attr-defined]
+        _enemies.remove(enemy)
 
     # Item drop updates
     for drop in list(_item_drops):
@@ -228,7 +319,7 @@ def update() -> None:  # noqa: A001  (Ursina callback name)
     # Auto-save
     _auto_save_timer += dt
     if _auto_save_timer >= AUTO_SAVE_INTERVAL and _save_manager is not None:
-        _save_manager.auto_save(_world, _player_logic)
+        _save_manager.auto_save(_world, _player_logic, _current_save_name)
         _auto_save_timer = 0.0
 
     # Respawn on death
