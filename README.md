@@ -2,6 +2,26 @@
 
 **Vibe2** 是一個規格驅動的軟體工程框架，透過自動化工具鏈將自然語言需求轉換為可執行任務。
 
+## 🎮 VoxelSandbox 遊戲
+
+| 連結 | 說明 |
+|------|------|
+| 🌐 **[遊戲首頁](https://timcsy.github.io/vibe2/)** | GitHub Pages 遊戲介紹頁（含下載連結） |
+| ⬇ **[下載最新版本](https://github.com/timcsy/vibe2/releases/latest)** | Windows / macOS / Linux 可執行檔 |
+| 📋 **[所有版本](https://github.com/timcsy/vibe2/releases)** | 版本歷史與變更紀錄 |
+
+### 發布新版本
+
+```bash
+# 透過 git tag（自動觸發 release workflow）
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+或至 **Actions → Release → Run workflow** 手動填入版本號觸發。
+
+---
+
 ## 工作流
 
 遵循以下線性工作流開發任何功能：

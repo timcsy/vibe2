@@ -1,0 +1,209 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build GitHub Pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+
+      - name: Create site directory
+        run: mkdir -p _site
+
+      - name: Generate index.html
+        run: |
+          cat > _site/index.html << 'EOF'
+          <!DOCTYPE html>
+          <html lang="zh-TW">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>VoxelSandbox — Minecraft-Like Game</title>
+            <style>
+              * { box-sizing: border-box; margin: 0; padding: 0; }
+              body {
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                background: #1a1a2e;
+                color: #e0e0e0;
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                padding: 2rem 1rem;
+              }
+              header {
+                text-align: center;
+                margin-bottom: 2.5rem;
+              }
+              header h1 {
+                font-size: 3rem;
+                color: #4fc3f7;
+                letter-spacing: 2px;
+              }
+              header p {
+                font-size: 1.2rem;
+                color: #b0bec5;
+                margin-top: 0.5rem;
+              }
+              .badge {
+                display: inline-block;
+                background: #263238;
+                border: 1px solid #4fc3f7;
+                border-radius: 4px;
+                padding: 0.2rem 0.7rem;
+                font-size: 0.85rem;
+                margin-top: 0.8rem;
+                color: #4fc3f7;
+              }
+              .cards {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 1.5rem;
+                justify-content: center;
+                max-width: 900px;
+                width: 100%;
+                margin-bottom: 2.5rem;
+              }
+              .card {
+                background: #16213e;
+                border: 1px solid #0f3460;
+                border-radius: 12px;
+                padding: 1.5rem 2rem;
+                flex: 1 1 250px;
+                max-width: 280px;
+              }
+              .card h2 { font-size: 1.1rem; color: #81d4fa; margin-bottom: 0.5rem; }
+              .card p { font-size: 0.95rem; color: #b0bec5; line-height: 1.5; }
+              .downloads {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 1rem;
+                justify-content: center;
+                margin-bottom: 2.5rem;
+              }
+              .btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.5rem;
+                padding: 0.75rem 1.75rem;
+                border-radius: 8px;
+                text-decoration: none;
+                font-size: 1rem;
+                font-weight: 600;
+                transition: opacity 0.2s;
+              }
+              .btn:hover { opacity: 0.85; }
+              .btn-primary { background: #0288d1; color: #fff; }
+              .btn-secondary { background: #263238; color: #e0e0e0; border: 1px solid #4fc3f7; }
+              .controls {
+                background: #16213e;
+                border: 1px solid #0f3460;
+                border-radius: 12px;
+                padding: 1.5rem 2rem;
+                max-width: 600px;
+                width: 100%;
+                margin-bottom: 2.5rem;
+              }
+              .controls h2 { color: #81d4fa; margin-bottom: 1rem; }
+              .controls table { width: 100%; border-collapse: collapse; }
+              .controls td { padding: 0.4rem 0.8rem; font-size: 0.95rem; }
+              .controls td:first-child { color: #4fc3f7; font-family: monospace; font-size: 1rem; width: 40%; }
+              .controls tr:nth-child(even) td { background: #1a2a40; }
+              footer {
+                color: #607d8b;
+                font-size: 0.85rem;
+                text-align: center;
+              }
+              footer a { color: #4fc3f7; text-decoration: none; }
+            </style>
+          </head>
+          <body>
+            <header>
+              <h1>⛏ VoxelSandbox</h1>
+              <p>一款類似 Minecraft 的 3D 沙盒體素遊戲</p>
+              <span class="badge">Python 3.11 · Ursina Engine</span>
+            </header>
+
+            <div class="cards">
+              <div class="card">
+                <h2>🌍 開放世界</h2>
+                <p>程序生成的 3D 體素地形，包含山丘、洞穴和各種地形特徵。</p>
+              </div>
+              <div class="card">
+                <h2>⚒️ 採礦與合成</h2>
+                <p>收集資源，透過合成系統製作工具、武器和建築材料。</p>
+              </div>
+              <div class="card">
+                <h2>🌙 生存挑戰</h2>
+                <p>日夜循環系統、敵人 AI、生命值管理，帶來完整的生存體驗。</p>
+              </div>
+            </div>
+
+            <div class="downloads">
+              <a class="btn btn-primary" href="https://github.com/timcsy/vibe2/releases/latest">
+                ⬇ 下載最新版本
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/timcsy/vibe2/releases">
+                📋 所有版本
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/timcsy/vibe2">
+                💻 GitHub 原始碼
+              </a>
+            </div>
+
+            <div class="controls">
+              <h2>🎮 操作說明</h2>
+              <table>
+                <tr><td>WASD</td><td>移動</td></tr>
+                <tr><td>空白鍵</td><td>跳躍</td></tr>
+                <tr><td>滑鼠左鍵</td><td>破壞方塊</td></tr>
+                <tr><td>滑鼠右鍵</td><td>放置方塊</td></tr>
+                <tr><td>E</td><td>開啟合成介面</td></tr>
+                <tr><td>1–9</td><td>切換快捷欄</td></tr>
+                <tr><td>F5</td><td>儲存遊戲</td></tr>
+                <tr><td>ESC</td><td>暫停 / 主選單</td></tr>
+              </table>
+            </div>
+
+            <footer>
+              <p>Built with ❤️ using Python &amp; Ursina Engine &nbsp;|&nbsp;
+              <a href="https://github.com/timcsy/vibe2">View on GitHub</a></p>
+            </footer>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
